@@ -3,8 +3,8 @@ import type { Metadata, Viewport } from 'next'
 import './globals.css'
 
 export const metadata: Metadata = {
-  title: 'Orbit — Interactive 3D Studio',
-  description: 'A real-time Three.js experience built with React Three Fiber.',
+  title: 'Answer News Industrial',
+  description: 'Industrial and business news, exhibition and company directory.',
   generator: 'v0.app',
   icons: {
     icon: [
