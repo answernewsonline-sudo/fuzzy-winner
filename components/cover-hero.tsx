@@ -50,16 +50,16 @@ function CoverRow({
   )
 }
 
-// Answer News Industrial logo (public/logo.webp, 1600x760, transparent background).
+// Answer News Industrial Online News logo (public/logo-online.svg, 7861x3594).
 function Logo() {
   return (
     // White card with a soft drop shadow keeps the logo readable over the covers.
     <h1 className="rounded-2xl bg-white px-7 py-5 shadow-[0_12px_32px_-8px_rgba(0,0,0,0.35),0_2px_8px_rgba(0,0,0,0.15)]">
       <img
-        src="/logo.webp"
-        alt="Answer News Industrial"
-        width={1600}
-        height={760}
+        src="/logo-online.svg"
+        alt="Answer News Industrial Online News"
+        width={7861}
+        height={3594}
         decoding="async"
         draggable={false}
         // 30% of the earlier size (680px); kept at 150px or wider so the
