@@ -62,6 +62,11 @@ function Logo() {
         decoding="async"
         draggable={false}
         className="h-auto w-[min(82vw,680px)]"
+        // White outline keeps the logo readable over the globe.
+        style={{
+          filter:
+            'drop-shadow(0 0 1.5px #fff) drop-shadow(0 0 1.5px #fff) drop-shadow(0 0 16px rgba(255,255,255,0.9))',
+        }}
       />
     </h1>
   )
@@ -81,13 +86,16 @@ export function CoverHero() {
           </div>
         }
       />
-      {/* Fades the covers to white at the center so the logo and button stay readable. */}
+      {/* Fades the covers to white at the center so the logo and button stay
+          readable. It thins out as the globe forms (--gather is set by the
+          WebGL scene, 0 = covers in rows, 1 = globe assembled). */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0"
         style={{
           background:
             'radial-gradient(ellipse 60% 55% at 50% 50%, rgba(255,255,255,0.94) 0%, rgba(255,255,255,0.8) 45%, rgba(255,255,255,0.15) 100%)',
+          opacity: 'calc(1 - 0.88 * var(--gather, 0))',
         }}
       />
       <div className="relative z-10 flex h-full flex-col items-center justify-center gap-10 px-6">
