@@ -20,8 +20,8 @@ const IDLE_BEFORE_RELEASE = 1800 // ms without mouse movement before covers retu
 const ASSEMBLE_SECONDS = 1.4
 const RELEASE_SECONDS = 1.8
 const GLOBE_SIZE = 0.34 // globe radius as a share of the smaller screen side
-const TILE_FILL = 0.92 // share of each longitude step a cover fills (rest is gap)
-const BAND_GAP = 0.03 // radians between latitude bands
+const TILE_FILL = 0.88 // share of its band a cover fills; the rest is the gap you see the far side through
+const GLOBE_SPIN = 0.25 // radians per second while assembled
 
 const ROUNDED_BOX = /* glsl */ `
   float roundedBox(vec2 p, vec2 b, float r) {
@@ -31,15 +31,18 @@ const ROUNDED_BOX = /* glsl */ `
 `
 
 // Every cover is a subdivided plane drawn in screen pixels. uGather blends
-// each vertex from its flat spot in the row to its tile on the globe, where
-// u maps to longitude and v to latitude around the tile's centre. Covers
-// lift toward the viewer mid-flight.
+// each vertex from its flat spot in the row to its tile on the globe. A tile
+// is the cover laid on the sphere's tangent plane at uCenter (spanned by
+// uEast and uNorth) and pushed out onto the sphere, so covers keep their
+// shape everywhere, poles included. Covers lift toward the viewer mid-flight.
 const COVER_VERTEX = /* glsl */ `
   uniform vec3 uRowPos;
   uniform vec2 uSize;
-  uniform float uLon;
-  uniform float uLat;
+  uniform vec3 uCenter;
+  uniform vec3 uEast;
+  uniform vec3 uNorth;
   uniform vec2 uTile;
+  uniform float uRadiusScale;
   uniform float uGather;
   uniform vec3 uGlobeCenter;
   uniform float uGlobeRadius;
@@ -51,10 +54,9 @@ const COVER_VERTEX = /* glsl */ `
   void main() {
     vUv = uv;
     vec3 flatPos = uRowPos + vec3((uv.x - 0.5) * uSize.x, (uv.y - 0.5) * uSize.y, 0.0);
-    float lon = uLon + (uv.x - 0.5) * uTile.x;
-    float lat = uLat + (uv.y - 0.5) * uTile.y;
-    vec3 dir = uGlobeRot * vec3(cos(lat) * sin(lon), sin(lat), cos(lat) * cos(lon));
-    vec3 globePos = uGlobeCenter + dir * uGlobeRadius;
+    vec3 local = normalize(uCenter + (uv.x - 0.5) * uTile.x * uEast + (uv.y - 0.5) * uTile.y * uNorth);
+    vec3 dir = uGlobeRot * local;
+    vec3 globePos = uGlobeCenter + dir * uGlobeRadius * uRadiusScale;
     vec3 pos = mix(flatPos, globePos, uGather);
     pos.z += sin(uGather * 3.14159265) * uLift;
     vNormal = normalize(mix(vec3(0.0, 0.0, 1.0), dir, uGather));
@@ -76,16 +78,20 @@ const COVER_FRAGMENT = /* glsl */ `
     float d = roundedBox((vUv - 0.5) * uSize, uSize * 0.5, uCorner * (1.0 - uGather));
     if (d > 0.0) discard;
 
-    vec4 tex = texture2D(uMap, vUv);
-    vec3 n = normalize(vNormal) * (gl_FrontFacing ? 1.0 : -1.0);
+    // The inside of a cover on the far half of the globe is seen through the
+    // gaps. Mirror it so it reads the right way round, and shade it darker
+    // so the far side sits back.
+    bool inside = !gl_FrontFacing;
+    vec4 tex = texture2D(uMap, inside ? vec2(1.0 - vUv.x, vUv.y) : vUv);
+    vec3 n = normalize(vNormal) * (inside ? -1.0 : 1.0);
     vec3 L = normalize(vec3(-0.45, 0.6, 0.75));
     vec3 H = normalize(L + vec3(0.0, 0.0, 1.0));
     float diffuse = max(dot(n, L), 0.0);
     float spec = pow(max(dot(n, H), 0.0), 40.0);
     vec3 lit = tex.rgb * (0.5 + 0.6 * diffuse) + spec * 0.22;
+    if (inside) lit = tex.rgb * 0.62;
     // Flat covers in the rows show their exact image colours.
     vec3 col = mix(tex.rgb, lit, uGather);
-    if (!gl_FrontFacing) col *= 0.7;
     gl_FragColor = vec4(col, 1.0);
   }
 `
@@ -135,28 +141,66 @@ function smooth(t: number) {
   return c * c * (3 - 2 * c)
 }
 
-// Latitude and tile height for each band. Tiles keep the cover's aspect
-// ratio, so bands further from the equator get shorter tiles.
-function bandLayout(count: number) {
-  const lonStep = (Math.PI * 2) / count
-  const lonW = lonStep * TILE_FILL
-  const tileH = (lat: number) => (lonW * Math.cos(lat)) / COVER_ASPECT
-  let inner = 0.25
-  for (let i = 0; i < 4; i++) inner = tileH(inner) / 2 + BAND_GAP / 2
-  const innerH = tileH(inner)
-  let outer = inner + innerH
-  for (let i = 0; i < 4; i++) outer = inner + innerH / 2 + BAND_GAP + tileH(outer) / 2
-  const outerH = tileH(outer)
-  // Rows top to bottom become bands north to south.
-  return {
-    lonW,
-    bands: [
-      { lat: outer, h: outerH },
-      { lat: inner, h: innerH },
-      { lat: -inner, h: innerH },
-      { lat: -outer, h: outerH },
-    ],
+type Tile = {
+  center: THREE.Vector3
+  east: THREE.Vector3
+  north: THREE.Vector3
+  radiusScale: number
+}
+
+// Spreads `total` covers over the whole sphere: equal-height latitude bands
+// from pole to pole, with fewer covers in bands nearer the poles so every
+// cover has about the same room. Returned north to south, west to east.
+function globeTiles(total: number) {
+  const tileArea = (4 * Math.PI) / total
+  const idealH = Math.sqrt(tileArea / COVER_ASPECT)
+  const bandCount = Math.max(4, Math.round(Math.PI / idealH))
+  const bandH = Math.PI / bandCount
+  const lats = Array.from({ length: bandCount }, (_, j) => Math.PI / 2 - (j + 0.5) * bandH)
+
+  // Covers per band in proportion to the band's circumference (largest
+  // remainder rounding, at least 3 per band).
+  const weights = lats.map((lat) => Math.cos(lat))
+  const weightSum = weights.reduce((a, b) => a + b, 0)
+  const exact = weights.map((w) => (w / weightSum) * total)
+  const counts = exact.map((e) => Math.max(3, Math.floor(e)))
+  let left = total - counts.reduce((a, b) => a + b, 0)
+  const byRemainder = exact
+    .map((e, j) => ({ j, r: e - Math.floor(e) }))
+    .sort((a, b) => b.r - a.r)
+  for (let k = 0; left > 0; k = (k + 1) % bandCount, left--) counts[byRemainder[k].j]++
+  for (let k = 0; left < 0; k = (k + 1) % bandCount) {
+    const j = byRemainder[bandCount - 1 - k].j
+    if (counts[j] > 3) {
+      counts[j]--
+      left++
+    }
   }
+
+  const tileH = bandH * TILE_FILL
+  const tiles: Tile[] = []
+  lats.forEach((lat, j) => {
+    const n = counts[j]
+    for (let i = 0; i < n; i++) {
+      // Alternate bands are offset half a step, like bricks.
+      const lon = ((i + (j % 2) * 0.5) / n) * Math.PI * 2
+      const center = new THREE.Vector3(
+        Math.cos(lat) * Math.sin(lon),
+        Math.sin(lat),
+        Math.cos(lat) * Math.cos(lon),
+      )
+      const east = new THREE.Vector3(Math.cos(lon), 0, -Math.sin(lon))
+      const north = new THREE.Vector3(
+        -Math.sin(lat) * Math.sin(lon),
+        Math.cos(lat),
+        -Math.sin(lat) * Math.cos(lon),
+      )
+      // Covers near the poles overlap a little; tiny height differences
+      // stack them like paper instead of flickering.
+      tiles.push({ center, east, north, radiusScale: 1 + 0.004 * (i % 3) })
+    }
+  })
+  return { tiles, tileSize: new THREE.Vector2(tileH * COVER_ASPECT, tileH) }
 }
 
 function useLayout() {
@@ -183,7 +227,8 @@ function useLayout() {
       trackLength,
       rowY,
       globeRadius,
-      ...bandLayout(count),
+      // Slots are row by row, so rows top to bottom fill the globe north to south.
+      ...globeTiles(count * ROWS.length),
     }
   }, [width, height])
 }
@@ -228,28 +273,31 @@ function CoverGlobe({ onReady }: { onReady: () => void }) {
 
   const coverMaterials = useMemo(
     () =>
-      slots.map(
-        (slot) =>
-          new THREE.ShaderMaterial({
-            vertexShader: COVER_VERTEX,
-            fragmentShader: COVER_FRAGMENT,
-            // Only the outward face is drawn, so covers on the far side of
-            // the globe are hidden and the gaps show the page behind.
-            side: THREE.FrontSide,
-            uniforms: {
-              ...globe,
-              uMap: { value: textures[slot.texture] },
-              uRowPos: { value: new THREE.Vector3() },
-              uSize: { value: new THREE.Vector2(1, 1) },
-              uLon: { value: 0 },
-              uLat: { value: 0 },
-              uTile: { value: new THREE.Vector2(0.1, 0.1) },
-              uGather: { value: 0 },
-              uCorner: { value: COVER_RADIUS },
-            },
-          }),
-      ),
-    [slots, textures, globe],
+      slots.map((slot, k) => {
+        // Slot k (row by row) takes globe tile k (north to south).
+        const tile = layout.tiles[k]
+        return new THREE.ShaderMaterial({
+          vertexShader: COVER_VERTEX,
+          fragmentShader: COVER_FRAGMENT,
+          // Both faces are drawn so the inside of the far half of the
+          // globe shows through the gaps.
+          side: THREE.DoubleSide,
+          uniforms: {
+            ...globe,
+            uMap: { value: textures[slot.texture] },
+            uRowPos: { value: new THREE.Vector3() },
+            uSize: { value: new THREE.Vector2(1, 1) },
+            uCenter: { value: tile.center },
+            uEast: { value: tile.east },
+            uNorth: { value: tile.north },
+            uTile: { value: layout.tileSize },
+            uRadiusScale: { value: tile.radiusScale },
+            uGather: { value: 0 },
+            uCorner: { value: COVER_RADIUS },
+          },
+        })
+      }),
+    [slots, textures, globe, layout.tiles, layout.tileSize],
   )
 
   const shadowMaterials = useMemo(
@@ -324,6 +372,7 @@ function CoverGlobe({ onReady }: { onReady: () => void }) {
   const announced = useRef(false)
   const euler = useMemo(() => new THREE.Euler(), [])
   const rotation = useMemo(() => new THREE.Matrix4(), [])
+  const spinMatrix = useMemo(() => new THREE.Matrix4(), [])
 
   // Track the pointer on the window: the logo and button sit above the canvas.
   useEffect(() => {
@@ -377,17 +426,18 @@ function CoverGlobe({ onReady }: { onReady: () => void }) {
       1,
     )
     const G = gather.current
-    spin.current = G === 0 ? 0 : spin.current + dt * 0.25 * G * motion
+    spin.current = G === 0 ? 0 : spin.current + dt * GLOBE_SPIN * G * motion
 
-    // The assembled globe turns a little to follow the pointer: up/down tips
-    // the top or bottom toward the viewer, left/right turns it sideways.
+    // The globe spins on its axis, sits tipped slightly toward the viewer so
+    // the top shows, and turns a little to follow the pointer.
     const ease = 1 - Math.exp(-dt * 4)
     const tx = p.active ? THREE.MathUtils.clamp(p.y / (height / 2), -1, 1) * 0.2 : 0
     const ty = p.active ? THREE.MathUtils.clamp(p.x / (width / 2), -1, 1) * 0.45 : 0
     tilt.current.x += (tx - tilt.current.x) * ease
     tilt.current.y += (ty - tilt.current.y) * ease
-    euler.set(tilt.current.x * G, tilt.current.y * G, 0)
+    euler.set((0.15 + tilt.current.x) * G, tilt.current.y * G, 0)
     rotation.makeRotationFromEuler(euler)
+    rotation.multiply(spinMatrix.makeRotationY(spin.current))
     globe.uGlobeRot.value.setFromMatrix4(rotation)
     globe.uGlobeCenter.value.set(0, 0, 0)
     globe.uGlobeRadius.value = R
@@ -415,15 +465,9 @@ function CoverGlobe({ onReady }: { onReady: () => void }) {
       const order = Math.min(1, Math.hypot(x / (width / 2), y / (height / 2)) / 1.6)
       const g = smooth((G - order * 0.45) / 0.55)
 
-      const band = layout.bands[row]
       const u = (mesh as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>).material.uniforms
       u.uRowPos.value.set(x, y, 0)
       u.uSize.value.set(coverW, coverH)
-      // A cover's place in its row sets its longitude, so each row turns
-      // into a band that keeps rotating with the row.
-      u.uLon.value = (x / L) * Math.PI * 2 + spin.current
-      u.uLat.value = band.lat
-      u.uTile.value.set(layout.lonW, band.h)
       u.uGather.value = g
 
       const s = (shadow as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>).material.uniforms
