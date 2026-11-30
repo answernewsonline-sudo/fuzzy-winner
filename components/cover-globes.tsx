@@ -20,7 +20,6 @@ const IDLE_BEFORE_RELEASE = 1800 // ms without mouse movement before covers retu
 const ASSEMBLE_SECONDS = 1.4
 const RELEASE_SECONDS = 1.8
 const GLOBE_SIZE = 0.34 // globe radius as a share of the smaller screen side
-const TILE_FILL = 0.88 // share of its band a cover fills; the rest is the gap you see the far side through
 const GLOBE_SPIN = 0.25 // radians per second while assembled
 
 const ROUNDED_BOX = /* glsl */ `
@@ -31,21 +30,16 @@ const ROUNDED_BOX = /* glsl */ `
 `
 
 // Every cover is a subdivided plane drawn in screen pixels. uGather blends
-// each vertex from its flat spot in the row to its tile on the globe. A tile
-// is the cover laid on the sphere's tangent plane at uCenter (spanned by
-// uEast and uNorth) and pushed out onto the sphere, so covers keep their
-// shape everywhere, poles included. Covers lift toward the viewer mid-flight.
+// each vertex from its flat spot in the row to its cell on the globe. A cell
+// is a latitude/longitude patch (u runs along longitude, v along latitude),
+// and the cells partition the whole sphere, so the assembled globe has no
+// gaps. Covers lift toward the viewer mid-flight.
 const COVER_VERTEX = /* glsl */ `
   uniform vec3 uRowPos;
   uniform vec2 uSize;
-  uniform vec3 uCenter;
-  uniform vec3 uEast;
-  uniform vec3 uNorth;
-  uniform vec2 uTile;
-  uniform float uMode;
-  uniform float uCapLon;
-  uniform float uCapLonWidth;
-  uniform vec2 uCapLat;
+  uniform float uLon;
+  uniform float uLonWidth;
+  uniform vec2 uLat;
   uniform float uGather;
   uniform vec3 uGlobeCenter;
   uniform float uGlobeRadius;
@@ -57,15 +51,9 @@ const COVER_VERTEX = /* glsl */ `
   void main() {
     vUv = uv;
     vec3 flatPos = uRowPos + vec3((uv.x - 0.5) * uSize.x, (uv.y - 0.5) * uSize.y, 0.0);
-    vec3 local;
-    if (uMode > 0.5) {
-      // Cap cover: u runs along longitude, v along latitude to the pole.
-      float lon = uCapLon + (uv.x - 0.5) * uCapLonWidth;
-      float lat = mix(uCapLat.x, uCapLat.y, uv.y);
-      local = vec3(cos(lat) * sin(lon), sin(lat), cos(lat) * cos(lon));
-    } else {
-      local = normalize(uCenter + (uv.x - 0.5) * uTile.x * uEast + (uv.y - 0.5) * uTile.y * uNorth);
-    }
+    float lon = uLon + (uv.x - 0.5) * uLonWidth;
+    float lat = mix(uLat.x, uLat.y, uv.y);
+    vec3 local = vec3(cos(lat) * sin(lon), sin(lat), cos(lat) * cos(lon));
     vec3 dir = uGlobeRot * local;
     vec3 globePos = uGlobeCenter + dir * uGlobeRadius;
     vec3 pos = mix(flatPos, globePos, uGather);
@@ -89,9 +77,9 @@ const COVER_FRAGMENT = /* glsl */ `
     float d = roundedBox((vUv - 0.5) * uSize, uSize * 0.5, uCorner * (1.0 - uGather));
     if (d > 0.0) discard;
 
-    // The inside of a cover on the far half of the globe is seen through the
-    // gaps. Mirror it so it reads the right way round, and shade it darker
-    // so the far side sits back.
+    // While covers are still flying in, the inside of the far half can show.
+    // Mirror it so it reads the right way round, and shade it darker so the
+    // far side sits back.
     bool inside = !gl_FrontFacing;
     vec4 tex = texture2D(uMap, inside ? vec2(1.0 - vUv.x, vUv.y) : vUv);
     vec3 n = normalize(vNormal) * (inside ? -1.0 : 1.0);
@@ -152,19 +140,13 @@ function smooth(t: number) {
   return c * c * (3 - 2 * c)
 }
 
-// A cover's place on the globe. Band covers are laid flat on the sphere's
-// tangent plane at `center`. Cap covers (top and bottom bands) are mapped by
-// latitude/longitude instead, from the band edge right up to the pole, so
-// together they close the poles completely.
+// A cover's cell on the globe: a latitude/longitude patch. Together the cells
+// cover the sphere edge to edge; the top and bottom bands run to the poles.
 type Tile = {
-  mode: 0 | 1 // 0 = band cover, 1 = cap cover
-  center: THREE.Vector3
-  east: THREE.Vector3
-  north: THREE.Vector3
-  lon: number // cap: longitude of the cover's centre line
-  lonWidth: number // cap: longitude the cover spans
-  latFrom: number // cap: latitude at the cover's bottom edge
-  latTo: number // cap: latitude at the cover's top edge
+  lon: number // longitude of the cover's centre line
+  lonWidth: number // longitude the cover spans
+  latFrom: number // latitude at the cover's bottom edge
+  latTo: number // latitude at the cover's top edge
 }
 
 const MIN_CAP_COVERS = 5
@@ -211,42 +193,21 @@ function globeTiles(total: number) {
   const middle = share(total - capCount * 2, area.slice(1, -1), 3)
   const counts = [capCount, ...middle, capCount]
 
-  const tileH = bandH * TILE_FILL
-  const gap = bandH - tileH
   const tiles: Tile[] = []
   edges.forEach((edge, j) => {
     const n = counts[j]
-    const lat = (edge.top + edge.bottom) / 2
-    const cap = j === 0 ? 'north' : j === bandCount - 1 ? 'south' : null
     for (let i = 0; i < n; i++) {
-      // Alternate bands are offset half a step, like bricks.
-      const lon = ((i + (j % 2) * 0.5) / n) * Math.PI * 2
-      const center = new THREE.Vector3(
-        Math.cos(lat) * Math.sin(lon),
-        Math.sin(lat),
-        Math.cos(lat) * Math.cos(lon),
-      )
-      const east = new THREE.Vector3(Math.cos(lon), 0, -Math.sin(lon))
-      const north = new THREE.Vector3(
-        -Math.sin(lat) * Math.sin(lon),
-        Math.cos(lat),
-        -Math.sin(lat) * Math.cos(lon),
-      )
       tiles.push({
-        mode: cap ? 1 : 0,
-        center,
-        east,
-        north,
-        lon,
-        lonWidth: ((Math.PI * 2) / n) * 0.94,
-        // Cap covers run from just inside the band edge to the pole, upright:
-        // tops meet at the north pole, bottoms at the south pole.
-        latFrom: cap === 'north' ? edge.bottom + gap / 2 : -Math.PI / 2,
-        latTo: cap === 'north' ? Math.PI / 2 : edge.top - gap / 2,
+        // Alternate bands are offset half a step, like bricks.
+        lon: ((i + (j % 2) * 0.5) / n) * Math.PI * 2,
+        // Each cover fills its whole cell, so neighbours touch with no gap.
+        lonWidth: (Math.PI * 2) / n,
+        latFrom: edge.bottom,
+        latTo: edge.top,
       })
     }
   })
-  return { tiles, tileSize: new THREE.Vector2(tileH * COVER_ASPECT, tileH) }
+  return { tiles }
 }
 
 function useLayout() {
@@ -325,28 +286,23 @@ function CoverGlobe({ onReady }: { onReady: () => void }) {
         return new THREE.ShaderMaterial({
           vertexShader: COVER_VERTEX,
           fragmentShader: COVER_FRAGMENT,
-          // Both faces are drawn so the inside of the far half of the
-          // globe shows through the gaps.
+          // Both faces are drawn so the inside of the far half shows while
+          // covers are still flying in.
           side: THREE.DoubleSide,
           uniforms: {
             ...globe,
             uMap: { value: textures[slot.texture] },
             uRowPos: { value: new THREE.Vector3() },
             uSize: { value: new THREE.Vector2(1, 1) },
-            uCenter: { value: tile.center },
-            uEast: { value: tile.east },
-            uNorth: { value: tile.north },
-            uTile: { value: layout.tileSize },
-            uMode: { value: tile.mode },
-            uCapLon: { value: tile.lon },
-            uCapLonWidth: { value: tile.lonWidth },
-            uCapLat: { value: new THREE.Vector2(tile.latFrom, tile.latTo) },
+            uLon: { value: tile.lon },
+            uLonWidth: { value: tile.lonWidth },
+            uLat: { value: new THREE.Vector2(tile.latFrom, tile.latTo) },
             uGather: { value: 0 },
             uCorner: { value: COVER_RADIUS },
           },
         })
       }),
-    [slots, textures, globe, layout.tiles, layout.tileSize],
+    [slots, textures, globe, layout.tiles],
   )
 
   const shadowMaterials = useMemo(
