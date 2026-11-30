@@ -20,9 +20,8 @@ const IDLE_BEFORE_RELEASE = 1800 // ms without mouse movement before covers retu
 const ASSEMBLE_SECONDS = 1.4
 const RELEASE_SECONDS = 1.8
 const GLOBE_SIZE = 0.34 // globe radius as a share of the smaller screen side
-const GRID_COLOR = '#a3a8b0' // grey grid lines on the white page
-const GRID_OPACITY = 0.75
-const GRID_SPEED = 40 // pixels per second the grid wall turns
+const GRID_COLOR = '#a3a8b0' // grey floor grid lines on the white page
+const GRID_OPACITY = 0.8
 const GLOBE_SPIN = 0.25 // radians per second while assembled
 
 const ROUNDED_BOX = /* glsl */ `
@@ -122,31 +121,44 @@ const COVER_SHADOW_FRAGMENT = /* glsl */ `
   }
 `
 
-// Curved grid behind the globe, like the inside wall of a cylinder seen from
-// within. Screen x becomes an angle around the cylinder (cells narrow toward
-// the sides as the wall turns away) and horizontal lines bend toward the
-// sides. uScroll turns the cylinder. Lines are drawn about 1px wide at any
-// size using screen-space derivatives.
+// Perspective floor grid the globe stands on. The eye sits at the height of
+// the globe's centre, so the horizon runs through the middle of the screen
+// and the floor point under the globe lands at the globe's lowest edge. Each
+// pixel below the horizon is traced to the floor; the grid there turns like a
+// turntable around the point under the globe (uAngle). The horizon dips a
+// little toward the sides, distant cells blend into an even grey, and the
+// lines fade into the white sky at the horizon. Lines stay about 1px wide.
 const GRID_FRAGMENT = /* glsl */ `
   uniform vec2 uRes;
+  uniform float uEye;
   uniform float uCell;
-  uniform float uScroll;
+  uniform float uAngle;
   uniform vec3 uColor;
   uniform float uOpacity;
   varying vec2 vUv;
 
   void main() {
     vec2 p = (vUv - 0.5) * uRes;
-    float halfW = uRes.x * 0.5;
-    float depth = halfW * 0.85;
-    float u = atan(p.x / depth) * depth + uScroll;
-    float side = p.x / halfW;
-    float v = p.y * (1.0 + 0.3 * side * side);
-    vec2 g = vec2(u, v) / uCell;
+    float s = p.x / (uRes.x * 0.5);
+    float below = -p.y - uRes.y * 0.035 * s * s;
+    if (below <= 0.5) discard;
+
+    float focal = uRes.x;
+    float depth = uEye * focal / below;
+    vec2 floorPos = vec2(p.x * uEye / below, depth - focal);
+    float c = cos(uAngle);
+    float sn = sin(uAngle);
+    floorPos = mat2(c, -sn, sn, c) * floorPos;
+
+    vec2 g = floorPos / uCell;
     vec2 w = fwidth(g);
     vec2 d = abs(fract(g - 0.5) - 0.5) / max(w, vec2(1e-4));
     float line = 1.0 - min(min(d.x, d.y), 1.0);
-    gl_FragColor = vec4(uColor, line * uOpacity);
+    float dense = smoothstep(0.15, 0.6, max(w.x, w.y));
+    float even = clamp((w.x + w.y) * 1.2, 0.0, 1.0) * 0.22;
+    float a = mix(line, even, dense);
+    a *= smoothstep(0.0, uRes.y * 0.14, below);
+    gl_FragColor = vec4(uColor, a * uOpacity);
   }
 `
 
@@ -364,8 +376,9 @@ function CoverGlobe({ onReady }: { onReady: () => void }) {
         depthWrite: false,
         uniforms: {
           uRes: { value: new THREE.Vector2(1, 1) },
+          uEye: { value: 1 },
           uCell: { value: 60 },
-          uScroll: { value: 0 },
+          uAngle: { value: 0 },
           uColor: { value: new THREE.Color(GRID_COLOR) },
           uOpacity: { value: 0 },
         },
@@ -431,7 +444,6 @@ function CoverGlobe({ onReady }: { onReady: () => void }) {
   const covers = useRef<(THREE.Mesh | null)[]>([])
   const shadows = useRef<(THREE.Mesh | null)[]>([])
   const grid = useRef<THREE.Mesh>(null)
-  const gridScroll = useRef(0)
   const glow = useRef<THREE.Mesh>(null)
   const floorShadow = useRef<THREE.Mesh>(null)
   const contactShadow = useRef<THREE.Mesh>(null)
@@ -553,16 +565,17 @@ function CoverGlobe({ onReady }: { onReady: () => void }) {
     }
 
     const grown = smooth((G - 0.15) / 0.6)
-    // The grid wall fades in behind the globe as it forms and keeps turning.
+    // The floor grid fades in under the globe as it forms and turns with it,
+    // like a turntable.
     if (grid.current) {
-      gridScroll.current += dt * GRID_SPEED * motion
       grid.current.visible = grown > 0.001
       grid.current.scale.set(width, height, 1)
       grid.current.position.set(0, 0, -R - 40)
       const g = (grid.current.material as THREE.ShaderMaterial).uniforms
       g.uRes.value.set(width, height)
-      g.uCell.value = Math.max(36, R * 0.2)
-      g.uScroll.value = gridScroll.current
+      g.uEye.value = R
+      g.uCell.value = R * 0.35
+      g.uAngle.value = spin.current
       g.uOpacity.value = GRID_OPACITY * grown
     }
     if (glow.current) {
