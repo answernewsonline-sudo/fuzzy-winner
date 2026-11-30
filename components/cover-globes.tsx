@@ -22,7 +22,6 @@ const RELEASE_SECONDS = 1.8
 const GLOBE_SIZE = 0.34 // globe radius as a share of the smaller screen side
 const TILE_FILL = 0.92 // share of each longitude step a cover fills (rest is gap)
 const BAND_GAP = 0.03 // radians between latitude bands
-const GLOBE_BASE = new THREE.Color('#12306a')
 
 const ROUNDED_BOX = /* glsl */ `
   float roundedBox(vec2 p, vec2 b, float r) {
@@ -129,25 +128,6 @@ const SPOT_FRAGMENT = /* glsl */ `
   }
 `
 
-// Navy sphere under the cover tiles; it fills the gaps and the poles.
-const BASE_VERTEX = /* glsl */ `
-  varying vec3 vNormal;
-  void main() {
-    vNormal = normalize(normal);
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-  }
-`
-
-const BASE_FRAGMENT = /* glsl */ `
-  uniform vec3 uColor;
-  varying vec3 vNormal;
-  void main() {
-    vec3 L = normalize(vec3(-0.45, 0.6, 0.75));
-    float diffuse = max(dot(normalize(vNormal), L), 0.0);
-    gl_FragColor = vec4(uColor * (0.55 + 0.7 * diffuse), 1.0);
-  }
-`
-
 type Slot = { row: number; index: number; texture: number }
 
 function smooth(t: number) {
@@ -224,7 +204,6 @@ function CoverGlobe({ onReady }: { onReady: () => void }) {
 
   const coverGeometry = useMemo(() => new THREE.PlaneGeometry(1, 1, 24, 24), [])
   const quadGeometry = useMemo(() => new THREE.PlaneGeometry(1, 1), [])
-  const sphereGeometry = useMemo(() => new THREE.SphereGeometry(1, 64, 48), [])
 
   // Uniforms every cover shares, updated once per frame.
   const globe = useMemo(
@@ -254,7 +233,9 @@ function CoverGlobe({ onReady }: { onReady: () => void }) {
           new THREE.ShaderMaterial({
             vertexShader: COVER_VERTEX,
             fragmentShader: COVER_FRAGMENT,
-            side: THREE.DoubleSide,
+            // Only the outward face is drawn, so covers on the far side of
+            // the globe are hidden and the gaps show the page behind.
+            side: THREE.FrontSide,
             uniforms: {
               ...globe,
               uMap: { value: textures[slot.texture] },
@@ -320,16 +301,6 @@ function CoverGlobe({ onReady }: { onReady: () => void }) {
       }),
     [],
   )
-  const baseMaterial = useMemo(
-    () =>
-      new THREE.ShaderMaterial({
-        vertexShader: BASE_VERTEX,
-        fragmentShader: BASE_FRAGMENT,
-        uniforms: { uColor: { value: GLOBE_BASE } },
-      }),
-    [],
-  )
-
   useEffect(
     () => () => {
       coverMaterials.forEach((m) => m.dispose())
@@ -340,7 +311,6 @@ function CoverGlobe({ onReady }: { onReady: () => void }) {
 
   const covers = useRef<(THREE.Mesh | null)[]>([])
   const shadows = useRef<(THREE.Mesh | null)[]>([])
-  const base = useRef<THREE.Mesh>(null)
   const glow = useRef<THREE.Mesh>(null)
   const floorShadow = useRef<THREE.Mesh>(null)
 
@@ -467,10 +437,6 @@ function CoverGlobe({ onReady }: { onReady: () => void }) {
     }
 
     const grown = smooth((G - 0.15) / 0.6)
-    if (base.current) {
-      base.current.visible = grown > 0.001
-      base.current.scale.setScalar(R * 0.992 * Math.max(grown, 0.001))
-    }
     if (glow.current) {
       glow.current.scale.set(R * 2.9, R * 2.9, 1)
       glow.current.position.set(0, 0, -R - 10)
@@ -503,7 +469,6 @@ function CoverGlobe({ onReady }: { onReady: () => void }) {
         material={floorShadowMaterial}
         frustumCulled={false}
       />
-      <mesh ref={base} geometry={sphereGeometry} material={baseMaterial} visible={false} />
       {slots.map((slot, k) => (
         <group key={`${slot.row}-${slot.index}-${layout.count}`}>
           <mesh
