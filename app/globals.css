@@ -161,3 +161,40 @@
     @apply bg-background text-foreground;
   }
 }
+
+/* Cover-grid hero: each track holds its covers twice, so moving it by
+   half its width loops without a visible jump. */
+@keyframes marquee-left {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+@keyframes marquee-right {
+  from {
+    transform: translate3d(-50%, 0, 0);
+  }
+  to {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.marquee-left {
+  animation: marquee-left var(--marquee-duration, 90s) linear infinite;
+  will-change: transform;
+}
+
+.marquee-right {
+  animation: marquee-right var(--marquee-duration, 90s) linear infinite;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .marquee-left,
+  .marquee-right {
+    animation: none;
+  }
+}
