@@ -42,7 +42,10 @@ const COVER_VERTEX = /* glsl */ `
   uniform vec3 uEast;
   uniform vec3 uNorth;
   uniform vec2 uTile;
-  uniform float uRadiusScale;
+  uniform float uMode;
+  uniform float uCapLon;
+  uniform float uCapLonWidth;
+  uniform vec2 uCapLat;
   uniform float uGather;
   uniform vec3 uGlobeCenter;
   uniform float uGlobeRadius;
@@ -54,9 +57,17 @@ const COVER_VERTEX = /* glsl */ `
   void main() {
     vUv = uv;
     vec3 flatPos = uRowPos + vec3((uv.x - 0.5) * uSize.x, (uv.y - 0.5) * uSize.y, 0.0);
-    vec3 local = normalize(uCenter + (uv.x - 0.5) * uTile.x * uEast + (uv.y - 0.5) * uTile.y * uNorth);
+    vec3 local;
+    if (uMode > 0.5) {
+      // Cap cover: u runs along longitude, v along latitude to the pole.
+      float lon = uCapLon + (uv.x - 0.5) * uCapLonWidth;
+      float lat = mix(uCapLat.x, uCapLat.y, uv.y);
+      local = vec3(cos(lat) * sin(lon), sin(lat), cos(lat) * cos(lon));
+    } else {
+      local = normalize(uCenter + (uv.x - 0.5) * uTile.x * uEast + (uv.y - 0.5) * uTile.y * uNorth);
+    }
     vec3 dir = uGlobeRot * local;
-    vec3 globePos = uGlobeCenter + dir * uGlobeRadius * uRadiusScale;
+    vec3 globePos = uGlobeCenter + dir * uGlobeRadius;
     vec3 pos = mix(flatPos, globePos, uGather);
     pos.z += sin(uGather * 3.14159265) * uLift;
     vNormal = normalize(mix(vec3(0.0, 0.0, 1.0), dir, uGather));
@@ -141,46 +152,72 @@ function smooth(t: number) {
   return c * c * (3 - 2 * c)
 }
 
+// A cover's place on the globe. Band covers are laid flat on the sphere's
+// tangent plane at `center`. Cap covers (top and bottom bands) are mapped by
+// latitude/longitude instead, from the band edge right up to the pole, so
+// together they close the poles completely.
 type Tile = {
+  mode: 0 | 1 // 0 = band cover, 1 = cap cover
   center: THREE.Vector3
   east: THREE.Vector3
   north: THREE.Vector3
-  radiusScale: number
+  lon: number // cap: longitude of the cover's centre line
+  lonWidth: number // cap: longitude the cover spans
+  latFrom: number // cap: latitude at the cover's bottom edge
+  latTo: number // cap: latitude at the cover's top edge
 }
 
-// Spreads `total` covers over the whole sphere: equal-height latitude bands
-// from pole to pole, with fewer covers in bands nearer the poles so every
-// cover has about the same room. Returned north to south, west to east.
+const MIN_CAP_COVERS = 5
+
+// Covers per band in proportion to `weights`, rounded so they add up to
+// `total` (largest remainder), with at least `min` per band.
+function share(total: number, weights: number[], min: number) {
+  const sum = weights.reduce((a, b) => a + b, 0)
+  const exact = weights.map((w) => (w / sum) * total)
+  const counts = exact.map((e) => Math.max(min, Math.floor(e)))
+  let left = total - counts.reduce((a, b) => a + b, 0)
+  const byRemainder = exact
+    .map((e, j) => ({ j, r: e - Math.floor(e) }))
+    .sort((a, b) => b.r - a.r)
+  for (let k = 0; left > 0; k = (k + 1) % weights.length, left--) counts[byRemainder[k].j]++
+  for (let k = 0, guard = 0; left < 0 && guard < 1000; k = (k + 1) % weights.length, guard++) {
+    const j = byRemainder[weights.length - 1 - k].j
+    if (counts[j] > min) {
+      counts[j]--
+      left++
+    }
+  }
+  return counts
+}
+
+// Spreads `total` covers over the whole sphere in equal-height latitude
+// bands from pole to pole. Returned north to south, west to east.
 function globeTiles(total: number) {
   const tileArea = (4 * Math.PI) / total
   const idealH = Math.sqrt(tileArea / COVER_ASPECT)
   const bandCount = Math.max(4, Math.round(Math.PI / idealH))
   const bandH = Math.PI / bandCount
-  const lats = Array.from({ length: bandCount }, (_, j) => Math.PI / 2 - (j + 0.5) * bandH)
+  // Each band's top and bottom latitude, north to south.
+  const edges = Array.from({ length: bandCount }, (_, j) => ({
+    top: Math.PI / 2 - j * bandH,
+    bottom: Math.PI / 2 - (j + 1) * bandH,
+  }))
+  const area = edges.map((e) => Math.sin(e.top) - Math.sin(e.bottom))
 
-  // Covers per band in proportion to the band's circumference (largest
-  // remainder rounding, at least 3 per band).
-  const weights = lats.map((lat) => Math.cos(lat))
-  const weightSum = weights.reduce((a, b) => a + b, 0)
-  const exact = weights.map((w) => (w / weightSum) * total)
-  const counts = exact.map((e) => Math.max(3, Math.floor(e)))
-  let left = total - counts.reduce((a, b) => a + b, 0)
-  const byRemainder = exact
-    .map((e, j) => ({ j, r: e - Math.floor(e) }))
-    .sort((a, b) => b.r - a.r)
-  for (let k = 0; left > 0; k = (k + 1) % bandCount, left--) counts[byRemainder[k].j]++
-  for (let k = 0; left < 0; k = (k + 1) % bandCount) {
-    const j = byRemainder[bandCount - 1 - k].j
-    if (counts[j] > 3) {
-      counts[j]--
-      left++
-    }
-  }
+  // Caps get a few more covers than their area alone would give, so the
+  // covers converging on the pole are not stretched too wide.
+  const capShare = (area[0] / area.reduce((a, b) => a + b, 0)) * total
+  const capCount = Math.max(MIN_CAP_COVERS, Math.round(capShare * 1.5))
+  const middle = share(total - capCount * 2, area.slice(1, -1), 3)
+  const counts = [capCount, ...middle, capCount]
 
   const tileH = bandH * TILE_FILL
+  const gap = bandH - tileH
   const tiles: Tile[] = []
-  lats.forEach((lat, j) => {
+  edges.forEach((edge, j) => {
     const n = counts[j]
+    const lat = (edge.top + edge.bottom) / 2
+    const cap = j === 0 ? 'north' : j === bandCount - 1 ? 'south' : null
     for (let i = 0; i < n; i++) {
       // Alternate bands are offset half a step, like bricks.
       const lon = ((i + (j % 2) * 0.5) / n) * Math.PI * 2
@@ -195,9 +232,18 @@ function globeTiles(total: number) {
         Math.cos(lat),
         -Math.sin(lat) * Math.cos(lon),
       )
-      // Covers near the poles overlap a little; tiny height differences
-      // stack them like paper instead of flickering.
-      tiles.push({ center, east, north, radiusScale: 1 + 0.004 * (i % 3) })
+      tiles.push({
+        mode: cap ? 1 : 0,
+        center,
+        east,
+        north,
+        lon,
+        lonWidth: ((Math.PI * 2) / n) * 0.94,
+        // Cap covers run from just inside the band edge to the pole, upright:
+        // tops meet at the north pole, bottoms at the south pole.
+        latFrom: cap === 'north' ? edge.bottom + gap / 2 : -Math.PI / 2,
+        latTo: cap === 'north' ? Math.PI / 2 : edge.top - gap / 2,
+      })
     }
   })
   return { tiles, tileSize: new THREE.Vector2(tileH * COVER_ASPECT, tileH) }
@@ -291,7 +337,10 @@ function CoverGlobe({ onReady }: { onReady: () => void }) {
             uEast: { value: tile.east },
             uNorth: { value: tile.north },
             uTile: { value: layout.tileSize },
-            uRadiusScale: { value: tile.radiusScale },
+            uMode: { value: tile.mode },
+            uCapLon: { value: tile.lon },
+            uCapLonWidth: { value: tile.lonWidth },
+            uCapLat: { value: new THREE.Vector2(tile.latFrom, tile.latTo) },
             uGather: { value: 0 },
             uCorner: { value: COVER_RADIUS },
           },
