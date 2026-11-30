@@ -1,24 +1,10 @@
 import type { CSSProperties } from 'react'
 import { ArrowRight } from 'lucide-react'
+import { CoverBackground } from '@/components/cover-background'
+import { COVERS, PER_ROW, ROWS } from '@/lib/covers'
 
 // Where the "Enter site" button goes.
 const ENTER_SITE_URL = 'https://headless-tugugdggthg-answernewsonline-1410.wix-site-host.com/'
-
-// Magazine covers, newest issue first (public/covers/cover-01.webp ... cover-30.webp).
-const COVERS = Array.from(
-  { length: 30 },
-  (_, i) => `/covers/cover-${String(i + 1).padStart(2, '0')}.webp`,
-)
-
-// Each row starts at a different cover and alternates direction.
-const ROWS = [
-  { offset: 0, direction: 'left', duration: 90 },
-  { offset: 15, direction: 'right', duration: 105 },
-  { offset: 7, direction: 'left', duration: 95 },
-  { offset: 22, direction: 'right', duration: 110 },
-] as const
-
-const PER_ROW = 15
 
 function coversFor(offset: number) {
   return Array.from({ length: PER_ROW }, (_, i) => COVERS[(offset + i) % COVERS.length])
@@ -84,11 +70,17 @@ function Logo() {
 export function CoverHero() {
   return (
     <section className="relative h-dvh w-full overflow-hidden bg-white text-[#0b0b0f]">
-      <div aria-hidden="true" className="absolute inset-0 flex flex-col gap-6 py-6">
-        {ROWS.map((row) => (
-          <CoverRow key={row.offset} {...row} />
-        ))}
-      </div>
+      {/* CSS cover rows show first (and stay if WebGL is unavailable); the
+          WebGL rows with the globe effect fade in over them once loaded. */}
+      <CoverBackground
+        fallback={
+          <div aria-hidden="true" className="absolute inset-0 flex flex-col gap-6 py-6">
+            {ROWS.map((row) => (
+              <CoverRow key={row.offset} {...row} />
+            ))}
+          </div>
+        }
+      />
       {/* Fades the covers to white at the center so the logo and button stay readable. */}
       <div
         aria-hidden="true"
