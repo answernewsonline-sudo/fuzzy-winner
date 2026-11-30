@@ -332,13 +332,16 @@ function CoverGlobe({ onReady }: { onReady: () => void }) {
         transparent: true,
         depthWrite: false,
         uniforms: {
-          uColor: { value: new THREE.Color('#40a7ff') },
+          // Neutral grey haze around the globe, like soft room light.
+          uColor: { value: new THREE.Color('#8a8f98') },
           uOpacity: { value: 0 },
-          uInner: { value: 0.55 },
+          uInner: { value: 0.5 },
         },
       }),
     [],
   )
+  // Two floor shadows ground the globe: a soft, wide one spreading out on
+  // the floor, and a tight, dark one where the globe touches it.
   const floorShadowMaterial = useMemo(
     () =>
       new THREE.ShaderMaterial({
@@ -350,6 +353,21 @@ function CoverGlobe({ onReady }: { onReady: () => void }) {
           uColor: { value: new THREE.Color('#000000') },
           uOpacity: { value: 0 },
           uInner: { value: 0.0 },
+        },
+      }),
+    [],
+  )
+  const contactShadowMaterial = useMemo(
+    () =>
+      new THREE.ShaderMaterial({
+        vertexShader: PLAIN_VERTEX,
+        fragmentShader: SPOT_FRAGMENT,
+        transparent: true,
+        depthWrite: false,
+        uniforms: {
+          uColor: { value: new THREE.Color('#000000') },
+          uOpacity: { value: 0 },
+          uInner: { value: 0.3 },
         },
       }),
     [],
@@ -366,6 +384,7 @@ function CoverGlobe({ onReady }: { onReady: () => void }) {
   const shadows = useRef<(THREE.Mesh | null)[]>([])
   const glow = useRef<THREE.Mesh>(null)
   const floorShadow = useRef<THREE.Mesh>(null)
+  const contactShadow = useRef<THREE.Mesh>(null)
 
   const rowOffsets = useRef(ROWS.map(() => 0))
   const gather = useRef(0) // 0 = all covers in rows, 1 = globe assembled
@@ -486,13 +505,22 @@ function CoverGlobe({ onReady }: { onReady: () => void }) {
     const grown = smooth((G - 0.15) / 0.6)
     if (glow.current) {
       glow.current.scale.set(R * 2.9, R * 2.9, 1)
-      glow.current.position.set(0, 0, -R - 10)
-      ;(glow.current.material as THREE.ShaderMaterial).uniforms.uOpacity.value = 0.35 * grown
+      // Furthest back, so the floor shadows draw over it.
+      glow.current.position.set(0, 0, -R - 25)
+      ;(glow.current.material as THREE.ShaderMaterial).uniforms.uOpacity.value = 0.25 * grown
     }
+    // The floor is seen from slightly above, so shadows are flat ellipses
+    // centred just above the globe's lowest point: the globe hides their
+    // back half and the front half shows below it, as if it rests on the floor.
     if (floorShadow.current) {
-      floorShadow.current.scale.set(R * 1.6, R * 0.28, 1)
-      floorShadow.current.position.set(0, -R * 1.08, -R - 15)
-      ;(floorShadow.current.material as THREE.ShaderMaterial).uniforms.uOpacity.value = 0.18 * grown
+      floorShadow.current.scale.set(R * 2.6, R * 0.6, 1)
+      floorShadow.current.position.set(0, -R * 1.0, -R - 15)
+      ;(floorShadow.current.material as THREE.ShaderMaterial).uniforms.uOpacity.value = 0.28 * grown
+    }
+    if (contactShadow.current) {
+      contactShadow.current.scale.set(R * 1.25, R * 0.2, 1)
+      contactShadow.current.position.set(0, -R * 0.99, -R - 12)
+      ;(contactShadow.current.material as THREE.ShaderMaterial).uniforms.uOpacity.value = 0.6 * grown
     }
 
     if (!announced.current) {
@@ -508,6 +536,12 @@ function CoverGlobe({ onReady }: { onReady: () => void }) {
         ref={floorShadow}
         geometry={quadGeometry}
         material={floorShadowMaterial}
+        frustumCulled={false}
+      />
+      <mesh
+        ref={contactShadow}
+        geometry={quadGeometry}
+        material={contactShadowMaterial}
         frustumCulled={false}
       />
       {slots.map((slot, k) => (
