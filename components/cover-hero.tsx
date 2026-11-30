@@ -53,7 +53,8 @@ function CoverRow({
 // Answer News Industrial logo (public/logo.webp, 1600x760, transparent background).
 function Logo() {
   return (
-    <h1>
+    // White card with a soft drop shadow keeps the logo readable over the covers.
+    <h1 className="rounded-2xl bg-white px-7 py-5 shadow-[0_12px_32px_-8px_rgba(0,0,0,0.35),0_2px_8px_rgba(0,0,0,0.15)]">
       <img
         src="/logo.webp"
         alt="Answer News Industrial"
@@ -64,11 +65,6 @@ function Logo() {
         // 30% of the earlier size (680px); kept at 150px or wider so the
         // INDUSTRIAL line stays readable on phones.
         className="h-auto w-[clamp(150px,24.6vw,204px)]"
-        // Soft drop shadow that follows the logo's shape.
-        style={{
-          filter:
-            'drop-shadow(0 6px 12px rgba(0,0,0,0.3)) drop-shadow(0 2px 3px rgba(0,0,0,0.25))',
-        }}
       />
     </h1>
   )
