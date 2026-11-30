@@ -38,13 +38,15 @@ function CoverRow({
   const track = [...covers, ...covers]
 
   return (
-    <div className="min-h-0 flex-1 overflow-hidden">
+    // No overflow clipping on the row, so cover shadows can fall into the gap
+    // below; the section clips the tracks horizontally.
+    <div className="min-h-0 flex-1">
       <div
         className={`flex h-full w-max ${direction === 'left' ? 'marquee-left' : 'marquee-right'}`}
         style={{ '--marquee-duration': `${duration}s` } as CSSProperties}
       >
         {track.map((src, i) => (
-          <div key={i} className="h-full shrink-0 pr-4">
+          <div key={i} className="h-full shrink-0 pr-6">
             <img
               src={src}
               alt=""
@@ -53,7 +55,7 @@ function CoverRow({
               loading="eager"
               decoding="async"
               draggable={false}
-              className="aspect-[480/646] h-full w-auto rounded-md bg-white/5 object-cover shadow-lg shadow-black/40"
+              className="aspect-[480/646] h-full w-auto rounded-md bg-neutral-100 object-cover shadow-[0_14px_30px_-8px_rgba(0,0,0,0.35),0_4px_10px_-4px_rgba(0,0,0,0.18)]"
             />
           </div>
         ))}
@@ -71,7 +73,7 @@ function Logo() {
       <span className="text-5xl leading-none font-bold tracking-tight italic md:text-7xl lg:text-8xl">
         Answer News
       </span>{' '}
-      <span className="mt-3 font-mono text-xs tracking-[0.5em] text-[#e8e6e3]/70 uppercase md:text-sm">
+      <span className="mt-3 font-mono text-xs tracking-[0.5em] text-[#0b0b0f]/60 uppercase md:text-sm">
         Industrial
       </span>
     </h1>
@@ -80,26 +82,26 @@ function Logo() {
 
 export function CoverHero() {
   return (
-    <section className="relative h-dvh w-full overflow-hidden bg-[#0b0b0f] text-[#e8e6e3]">
-      <div aria-hidden="true" className="absolute inset-0 flex flex-col gap-4 py-4">
+    <section className="relative h-dvh w-full overflow-hidden bg-white text-[#0b0b0f]">
+      <div aria-hidden="true" className="absolute inset-0 flex flex-col gap-6 py-6">
         {ROWS.map((row) => (
           <CoverRow key={row.offset} {...row} />
         ))}
       </div>
-      {/* Darkens the covers most at the center so the logo and button stay readable. */}
+      {/* Fades the covers to white at the center so the logo and button stay readable. */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0"
         style={{
           background:
-            'radial-gradient(ellipse 60% 55% at 50% 50%, rgba(11,11,15,0.9) 0%, rgba(11,11,15,0.75) 45%, rgba(11,11,15,0.45) 100%)',
+            'radial-gradient(ellipse 60% 55% at 50% 50%, rgba(255,255,255,0.94) 0%, rgba(255,255,255,0.8) 45%, rgba(255,255,255,0.15) 100%)',
         }}
       />
       <div className="relative z-10 flex h-full flex-col items-center justify-center gap-10 px-6">
         <Logo />
         <a
           href={ENTER_SITE_URL}
-          className="group inline-flex items-center gap-3 rounded-full bg-[#ff5a1f] px-8 py-4 text-base font-medium text-[#0b0b0f] transition-transform hover:scale-[1.03] focus-visible:ring-2 focus-visible:ring-[#e8e6e3] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0b0b0f] focus-visible:outline-none"
+          className="group inline-flex items-center gap-3 rounded-full bg-[#ff5a1f] px-8 py-4 text-base font-medium text-[#0b0b0f] transition-transform hover:scale-[1.03] focus-visible:ring-2 focus-visible:ring-[#0b0b0f] focus-visible:ring-offset-2 focus-visible:ring-offset-white focus-visible:outline-none"
         >
           Enter site
           <ArrowRight className="size-5 transition-transform group-hover:translate-x-1" aria-hidden="true" />
