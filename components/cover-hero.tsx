@@ -72,7 +72,7 @@ function Logo() {
 
 export function CoverHero() {
   return (
-    <section className="relative h-dvh w-full overflow-hidden bg-white text-[#0b0b0f]">
+    <section className="group/landing relative h-dvh w-full overflow-hidden bg-white text-[#0b0b0f]">
       {/* CSS cover rows show first (and stay if WebGL is unavailable); the
           WebGL rows with the globe effect fade in over them once loaded. */}
       <CoverBackground
@@ -84,7 +84,10 @@ export function CoverHero() {
           </div>
         }
       />
-      <div className="relative z-10 flex h-full flex-col items-center justify-center gap-8 px-6">
+      {/* Logo card and button stay hidden until the mouse is over the page.
+          They also show when the button has keyboard focus, and always on
+          touch screens, which have no hover. */}
+      <div className="relative z-10 flex h-full translate-y-2 flex-col items-center justify-center gap-8 px-6 opacity-0 transition-[opacity,translate] duration-500 ease-out group-hover/landing:translate-y-0 group-hover/landing:opacity-100 focus-within:translate-y-0 focus-within:opacity-100 motion-reduce:transition-none [@media(hover:none)]:translate-y-0 [@media(hover:none)]:opacity-100">
         <Logo />
         {/* Same navy-to-blue as the "Answer News" lettering in the logo. */}
         <a
