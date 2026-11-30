@@ -64,18 +64,19 @@ function CoverRow({
   )
 }
 
-// Text wordmark standing in for the logo file. To use the real logo, put it in
-// public/ (e.g. public/logo.svg) and replace the contents of this component with
-// <img src="/logo.svg" alt="Answer News Industrial" className="h-24 w-auto md:h-32" />.
+// Answer News Industrial logo (public/logo.webp, 1600x760, transparent background).
 function Logo() {
   return (
-    <h1 className="flex flex-col items-center text-center">
-      <span className="text-5xl leading-none font-bold tracking-tight italic md:text-7xl lg:text-8xl">
-        Answer News
-      </span>{' '}
-      <span className="mt-3 font-mono text-xs tracking-[0.5em] text-[#0b0b0f]/60 uppercase md:text-sm">
-        Industrial
-      </span>
+    <h1>
+      <img
+        src="/logo.webp"
+        alt="Answer News Industrial"
+        width={1600}
+        height={760}
+        decoding="async"
+        draggable={false}
+        className="h-auto w-[min(82vw,680px)]"
+      />
     </h1>
   )
 }
