@@ -20,6 +20,9 @@ const IDLE_BEFORE_RELEASE = 1800 // ms without mouse movement before covers retu
 const ASSEMBLE_SECONDS = 1.4
 const RELEASE_SECONDS = 1.8
 const GLOBE_SIZE = 0.34 // globe radius as a share of the smaller screen side
+const GRID_COLOR = '#a3a8b0' // grey grid lines on the white page
+const GRID_OPACITY = 0.75
+const GRID_SPEED = 40 // pixels per second the grid wall turns
 const GLOBE_SPIN = 0.25 // radians per second while assembled
 
 const ROUNDED_BOX = /* glsl */ `
@@ -116,6 +119,34 @@ const COVER_SHADOW_FRAGMENT = /* glsl */ `
     float d = roundedBox(p - vec2(0.0, -12.0), uSize * 0.5 - vec2(4.0, 6.0), 10.0);
     float a = 1.0 - smoothstep(-18.0, 18.0, d);
     gl_FragColor = vec4(0.0, 0.0, 0.0, a * 0.32 * uOpacity);
+  }
+`
+
+// Curved grid behind the globe, like the inside wall of a cylinder seen from
+// within. Screen x becomes an angle around the cylinder (cells narrow toward
+// the sides as the wall turns away) and horizontal lines bend toward the
+// sides. uScroll turns the cylinder. Lines are drawn about 1px wide at any
+// size using screen-space derivatives.
+const GRID_FRAGMENT = /* glsl */ `
+  uniform vec2 uRes;
+  uniform float uCell;
+  uniform float uScroll;
+  uniform vec3 uColor;
+  uniform float uOpacity;
+  varying vec2 vUv;
+
+  void main() {
+    vec2 p = (vUv - 0.5) * uRes;
+    float halfW = uRes.x * 0.5;
+    float depth = halfW * 0.85;
+    float u = atan(p.x / depth) * depth + uScroll;
+    float side = p.x / halfW;
+    float v = p.y * (1.0 + 0.3 * side * side);
+    vec2 g = vec2(u, v) / uCell;
+    vec2 w = fwidth(g);
+    vec2 d = abs(fract(g - 0.5) - 0.5) / max(w, vec2(1e-4));
+    float line = 1.0 - min(min(d.x, d.y), 1.0);
+    gl_FragColor = vec4(uColor, line * uOpacity);
   }
 `
 
@@ -324,6 +355,23 @@ function CoverGlobe({ onReady }: { onReady: () => void }) {
     [slots],
   )
 
+  const gridMaterial = useMemo(
+    () =>
+      new THREE.ShaderMaterial({
+        vertexShader: PLAIN_VERTEX,
+        fragmentShader: GRID_FRAGMENT,
+        transparent: true,
+        depthWrite: false,
+        uniforms: {
+          uRes: { value: new THREE.Vector2(1, 1) },
+          uCell: { value: 60 },
+          uScroll: { value: 0 },
+          uColor: { value: new THREE.Color(GRID_COLOR) },
+          uOpacity: { value: 0 },
+        },
+      }),
+    [],
+  )
   const glowMaterial = useMemo(
     () =>
       new THREE.ShaderMaterial({
@@ -382,6 +430,8 @@ function CoverGlobe({ onReady }: { onReady: () => void }) {
 
   const covers = useRef<(THREE.Mesh | null)[]>([])
   const shadows = useRef<(THREE.Mesh | null)[]>([])
+  const grid = useRef<THREE.Mesh>(null)
+  const gridScroll = useRef(0)
   const glow = useRef<THREE.Mesh>(null)
   const floorShadow = useRef<THREE.Mesh>(null)
   const contactShadow = useRef<THREE.Mesh>(null)
@@ -503,6 +553,18 @@ function CoverGlobe({ onReady }: { onReady: () => void }) {
     }
 
     const grown = smooth((G - 0.15) / 0.6)
+    // The grid wall fades in behind the globe as it forms and keeps turning.
+    if (grid.current) {
+      gridScroll.current += dt * GRID_SPEED * motion
+      grid.current.visible = grown > 0.001
+      grid.current.scale.set(width, height, 1)
+      grid.current.position.set(0, 0, -R - 40)
+      const g = (grid.current.material as THREE.ShaderMaterial).uniforms
+      g.uRes.value.set(width, height)
+      g.uCell.value = Math.max(36, R * 0.2)
+      g.uScroll.value = gridScroll.current
+      g.uOpacity.value = GRID_OPACITY * grown
+    }
     if (glow.current) {
       glow.current.scale.set(R * 2.9, R * 2.9, 1)
       // Furthest back, so the floor shadows draw over it.
@@ -531,6 +593,7 @@ function CoverGlobe({ onReady }: { onReady: () => void }) {
 
   return (
     <>
+      <mesh ref={grid} geometry={quadGeometry} material={gridMaterial} frustumCulled={false} visible={false} />
       <mesh ref={glow} geometry={quadGeometry} material={glowMaterial} frustumCulled={false} />
       <mesh
         ref={floorShadow}
