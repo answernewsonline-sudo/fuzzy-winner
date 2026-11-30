@@ -61,7 +61,9 @@ function Logo() {
         height={760}
         decoding="async"
         draggable={false}
-        className="h-auto w-[min(82vw,680px)]"
+        // 30% of the earlier size (680px); kept at 150px or wider so the
+        // INDUSTRIAL line stays readable on phones.
+        className="h-auto w-[clamp(150px,24.6vw,204px)]"
         // White outline keeps the logo readable over the globe.
         style={{
           filter:
@@ -98,11 +100,12 @@ export function CoverHero() {
           opacity: 'calc(1 - 0.88 * var(--gather, 0))',
         }}
       />
-      <div className="relative z-10 flex h-full flex-col items-center justify-center gap-10 px-6">
+      <div className="relative z-10 flex h-full flex-col items-center justify-center gap-8 px-6">
         <Logo />
+        {/* Same navy-to-blue as the "Answer News" lettering in the logo. */}
         <a
           href={ENTER_SITE_URL}
-          className="group inline-flex items-center gap-3 rounded-full bg-[#ff5a1f] px-8 py-4 text-base font-medium text-[#0b0b0f] transition-transform hover:scale-[1.03] focus-visible:ring-2 focus-visible:ring-[#0b0b0f] focus-visible:ring-offset-2 focus-visible:ring-offset-white focus-visible:outline-none"
+          className="group inline-flex items-center gap-3 rounded-full bg-linear-to-r from-[#1b365d] to-[#0e52a3] px-8 py-4 text-base font-medium text-white shadow-lg shadow-[#0e52a3]/25 transition-[transform,filter] hover:scale-[1.03] hover:brightness-110 focus-visible:ring-2 focus-visible:ring-[#0e52a3] focus-visible:ring-offset-2 focus-visible:ring-offset-white focus-visible:outline-none"
         >
           Enter site
           <ArrowRight className="size-5 transition-transform group-hover:translate-x-1" aria-hidden="true" />
