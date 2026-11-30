@@ -415,7 +415,6 @@ function CoverGlobe({ onReady }: { onReady: () => void }) {
   const gather = useRef(0) // 0 = all covers in rows, 1 = globe assembled
   const spin = useRef(0)
   const tilt = useRef(new THREE.Vector2())
-  const lastSharedGather = useRef(-1)
   const pointer = useRef({ x: 0, y: 0, active: false, lastMove: -Infinity })
   const reducedMotion = useRef(false)
   const announced = useRef(false)
@@ -453,7 +452,6 @@ function CoverGlobe({ onReady }: { onReady: () => void }) {
       window.removeEventListener('pointercancel', leave)
       window.removeEventListener('blur', leave)
       document.documentElement.removeEventListener('mouseleave', leave)
-      document.documentElement.style.removeProperty('--gather')
     }
   }, [gl])
 
@@ -539,12 +537,6 @@ function CoverGlobe({ onReady }: { onReady: () => void }) {
       floorShadow.current.scale.set(R * 1.6, R * 0.28, 1)
       floorShadow.current.position.set(0, -R * 1.08, -R - 15)
       ;(floorShadow.current.material as THREE.ShaderMaterial).uniforms.uOpacity.value = 0.18 * grown
-    }
-
-    // Let the page fade its white centre overlay as the globe forms.
-    if (Math.abs(G - lastSharedGather.current) > 0.005) {
-      lastSharedGather.current = G
-      document.documentElement.style.setProperty('--gather', G.toFixed(3))
     }
 
     if (!announced.current) {

@@ -64,10 +64,10 @@ function Logo() {
         // 30% of the earlier size (680px); kept at 150px or wider so the
         // INDUSTRIAL line stays readable on phones.
         className="h-auto w-[clamp(150px,24.6vw,204px)]"
-        // White outline keeps the logo readable over the globe.
+        // Soft drop shadow that follows the logo's shape.
         style={{
           filter:
-            'drop-shadow(0 0 1.5px #fff) drop-shadow(0 0 1.5px #fff) drop-shadow(0 0 16px rgba(255,255,255,0.9))',
+            'drop-shadow(0 6px 12px rgba(0,0,0,0.3)) drop-shadow(0 2px 3px rgba(0,0,0,0.25))',
         }}
       />
     </h1>
@@ -88,24 +88,12 @@ export function CoverHero() {
           </div>
         }
       />
-      {/* Fades the covers to white at the center so the logo and button stay
-          readable. It thins out as the globe forms (--gather is set by the
-          WebGL scene, 0 = covers in rows, 1 = globe assembled). */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0"
-        style={{
-          background:
-            'radial-gradient(ellipse 60% 55% at 50% 50%, rgba(255,255,255,0.94) 0%, rgba(255,255,255,0.8) 45%, rgba(255,255,255,0.15) 100%)',
-          opacity: 'calc(1 - 0.88 * var(--gather, 0))',
-        }}
-      />
       <div className="relative z-10 flex h-full flex-col items-center justify-center gap-8 px-6">
         <Logo />
         {/* Same navy-to-blue as the "Answer News" lettering in the logo. */}
         <a
           href={ENTER_SITE_URL}
-          className="group inline-flex items-center gap-3 rounded-full bg-linear-to-r from-[#1b365d] to-[#0e52a3] px-8 py-4 text-base font-medium text-white shadow-lg shadow-[#0e52a3]/25 transition-[transform,filter] hover:scale-[1.03] hover:brightness-110 focus-visible:ring-2 focus-visible:ring-[#0e52a3] focus-visible:ring-offset-2 focus-visible:ring-offset-white focus-visible:outline-none"
+          className="group inline-flex items-center gap-3 rounded-full bg-linear-to-r from-[#1b365d] to-[#0e52a3] px-8 py-4 text-base font-medium text-white shadow-[0_8px_20px_-4px_rgba(0,0,0,0.35),0_2px_6px_rgba(0,0,0,0.2)] transition-[transform,filter] hover:scale-[1.03] hover:brightness-110 focus-visible:ring-2 focus-visible:ring-[#0e52a3] focus-visible:ring-offset-2 focus-visible:ring-offset-white focus-visible:outline-none"
         >
           Enter site
           <ArrowRight className="size-5 transition-transform group-hover:translate-x-1" aria-hidden="true" />
