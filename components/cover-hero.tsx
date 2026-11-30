@@ -1,6 +1,8 @@
 import type { CSSProperties } from 'react'
-import { HeroContent } from '@/components/hero-content'
-import { SiteHeader } from '@/components/site-header'
+import { ArrowRight } from 'lucide-react'
+
+// Where the "Enter site" button goes.
+const ENTER_SITE_URL = 'https://headless-tugugdggthg-answernewsonline-1410.wix-site-host.com/'
 
 // Magazine covers, newest issue first (public/covers/cover-01.webp ... cover-30.webp).
 const COVERS = Array.from(
@@ -60,26 +62,48 @@ function CoverRow({
   )
 }
 
+// Text wordmark standing in for the logo file. To use the real logo, put it in
+// public/ (e.g. public/logo.svg) and replace the contents of this component with
+// <img src="/logo.svg" alt="Answer News Industrial" className="h-24 w-auto md:h-32" />.
+function Logo() {
+  return (
+    <h1 className="flex flex-col items-center text-center">
+      <span className="text-5xl leading-none font-bold tracking-tight italic md:text-7xl lg:text-8xl">
+        Answer News
+      </span>{' '}
+      <span className="mt-3 font-mono text-xs tracking-[0.5em] text-[#e8e6e3]/70 uppercase md:text-sm">
+        Industrial
+      </span>
+    </h1>
+  )
+}
+
 export function CoverHero() {
   return (
-    <section className="relative flex h-dvh w-full flex-col overflow-hidden bg-[#0b0b0f] text-[#e8e6e3]">
+    <section className="relative h-dvh w-full overflow-hidden bg-[#0b0b0f] text-[#e8e6e3]">
       <div aria-hidden="true" className="absolute inset-0 flex flex-col gap-4 py-4">
         {ROWS.map((row) => (
           <CoverRow key={row.offset} {...row} />
         ))}
       </div>
-      {/* Darkens the covers toward the bottom so the headline stays readable. */}
+      {/* Darkens the covers most at the center so the logo and button stay readable. */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0"
         style={{
           background:
-            'linear-gradient(to top, #0b0b0f 0%, rgba(11,11,15,0.92) 45%, rgba(11,11,15,0.55) 65%, rgba(11,11,15,0.3) 100%)',
+            'radial-gradient(ellipse 60% 55% at 50% 50%, rgba(11,11,15,0.9) 0%, rgba(11,11,15,0.75) 45%, rgba(11,11,15,0.45) 100%)',
         }}
       />
-      <div className="relative z-10 flex h-full flex-col">
-        <SiteHeader />
-        <HeroContent />
+      <div className="relative z-10 flex h-full flex-col items-center justify-center gap-10 px-6">
+        <Logo />
+        <a
+          href={ENTER_SITE_URL}
+          className="group inline-flex items-center gap-3 rounded-full bg-[#ff5a1f] px-8 py-4 text-base font-medium text-[#0b0b0f] transition-transform hover:scale-[1.03] focus-visible:ring-2 focus-visible:ring-[#e8e6e3] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0b0b0f] focus-visible:outline-none"
+        >
+          Enter site
+          <ArrowRight className="size-5 transition-transform group-hover:translate-x-1" aria-hidden="true" />
+        </a>
       </div>
     </section>
   )
