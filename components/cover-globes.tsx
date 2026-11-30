@@ -455,6 +455,7 @@ function CoverGlobe({ onReady }: { onReady: () => void }) {
   const pointer = useRef({ x: 0, y: 0, active: false, lastMove: -Infinity })
   const reducedMotion = useRef(false)
   const announced = useRef(false)
+  const assembled = useRef(false)
   const euler = useMemo(() => new THREE.Euler(), [])
   const rotation = useMemo(() => new THREE.Matrix4(), [])
   const spinMatrix = useMemo(() => new THREE.Matrix4(), [])
@@ -489,6 +490,7 @@ function CoverGlobe({ onReady }: { onReady: () => void }) {
       window.removeEventListener('pointercancel', leave)
       window.removeEventListener('blur', leave)
       document.documentElement.removeEventListener('mouseleave', leave)
+      delete document.documentElement.dataset.globe
     }
   }, [gl])
 
@@ -510,6 +512,12 @@ function CoverGlobe({ onReady }: { onReady: () => void }) {
       1,
     )
     const G = gather.current
+    // Tell the page when the globe has fully formed, so the logo card and
+    // button appear only then (<html data-globe="assembled">).
+    if ((G >= 1) !== assembled.current) {
+      assembled.current = G >= 1
+      document.documentElement.dataset.globe = assembled.current ? 'assembled' : 'forming'
+    }
     spin.current = G === 0 ? 0 : spin.current + dt * GLOBE_SPIN * G * motion
 
     // The globe spins on its axis, sits tipped slightly toward the viewer so

@@ -72,7 +72,7 @@ function Logo() {
 
 export function CoverHero() {
   return (
-    <section className="group/landing relative h-dvh w-full overflow-hidden bg-white text-[#0b0b0f]">
+    <section className="relative h-dvh w-full overflow-hidden bg-white text-[#0b0b0f]">
       {/* CSS cover rows show first (and stay if WebGL is unavailable); the
           WebGL rows with the globe effect fade in over them once loaded. */}
       <CoverBackground
@@ -84,10 +84,12 @@ export function CoverHero() {
           </div>
         }
       />
-      {/* Logo card and button stay hidden until the mouse is over the page.
-          They also show when the button has keyboard focus, and always on
+      {/* Logo card and button stay hidden until the globe has fully formed
+          (the WebGL scene sets <html data-globe="assembled">) and hide again
+          as it comes apart. They show outright when there is no globe
+          (data-globe="none"), when the button has keyboard focus, and on
           touch screens, which have no hover. */}
-      <div className="relative z-10 flex h-full translate-y-2 flex-col items-center justify-center gap-8 px-6 opacity-0 transition-[opacity,translate] duration-500 ease-out group-hover/landing:translate-y-0 group-hover/landing:opacity-100 focus-within:translate-y-0 focus-within:opacity-100 motion-reduce:transition-none [@media(hover:none)]:translate-y-0 [@media(hover:none)]:opacity-100">
+      <div className="pointer-events-none relative z-10 flex h-full translate-y-2 flex-col items-center justify-center gap-8 px-6 opacity-0 transition-[opacity,translate] duration-500 ease-out focus-within:pointer-events-auto focus-within:translate-y-0 focus-within:opacity-100 motion-reduce:transition-none [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:translate-y-0 [@media(hover:none)]:opacity-100 [html[data-globe=assembled]_&]:pointer-events-auto [html[data-globe=assembled]_&]:translate-y-0 [html[data-globe=assembled]_&]:opacity-100 [html[data-globe=none]_&]:pointer-events-auto [html[data-globe=none]_&]:translate-y-0 [html[data-globe=none]_&]:opacity-100">
         <Logo />
         {/* Same navy-to-blue as the "Answer News" lettering in the logo. */}
         <a
