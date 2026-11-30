@@ -13,8 +13,8 @@ export function HeroContent() {
       </div>
       <div className="pointer-events-auto flex max-w-sm flex-col gap-6">
         <p className="leading-relaxed text-pretty text-[#e8e6e3]/70">
-          Pick a section from the ring, or scroll down for today&apos;s coverage, the Exhibition Online
-          walkthrough, and the company directory.
+          Every issue of Answer News Industrial Magazine, plus today&apos;s coverage, the Exhibition
+          Online walkthrough, and the company directory.
         </p>
         <a
           href="#news"
