@@ -8,7 +8,10 @@ import { COVERS } from '@/lib/covers'
 const CoverGlobes = dynamic(() => import('@/components/cover-globes'), { ssr: false })
 
 // Everything the first screen shows; the loading screen waits for these.
-const ASSETS = [...COVERS, '/logo.webp']
+design/editorial-landing
+const ASSETS = [...COVERS, '/logo-online.svg']
+
+ v0/reflective-globe
 // Never keep visitors on the loading screen longer than this.
 const LOADING_TIMEOUT = 15000
 
@@ -49,10 +52,12 @@ function LoadingScreen({ percent, done }: { percent: number; done: boolean }) {
       }`}
     >
       <img
-        src="/logo.webp"
+ design/editorial-landing
+        src="/logo-online.svg"
         alt=""
-        width={1600}
-        height={760}
+        width={7861}
+        height={3594}
+ v0/reflective-globe
         className="h-auto w-[clamp(150px,24.6vw,204px)]"
       />
       <div className="h-1 w-48 overflow-hidden rounded-full bg-neutral-200">
