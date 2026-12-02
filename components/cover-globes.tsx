@@ -22,6 +22,8 @@ const RELEASE_SECONDS = 1.8
 const GLOBE_SIZE = 0.34 // globe radius as a share of the smaller screen side
 const GRID_COLOR = '#a3a8b0' // grey floor grid lines on the white page
 const GRID_OPACITY = 0.8
+const SKYLINE_COLOR = '#b7bbc2' // flat grey city silhouette behind the globe
+const SKYLINE_OPACITY = 0.55
 const GLOBE_SPIN = 0.25 // radians per second while assembled
 
 const ROUNDED_BOX = /* glsl */ `
@@ -158,6 +160,43 @@ const GRID_FRAGMENT = /* glsl */ `
     float even = clamp((w.x + w.y) * 1.2, 0.0, 1.0) * 0.22;
     float a = mix(line, even, dense);
     a *= smoothstep(0.0, uRes.y * 0.14, below);
+    gl_FragColor = vec4(uColor, a * uOpacity);
+  }
+`
+
+// Flat city silhouette sitting at the horizon behind the globe. Unlike the
+// floor grid, it stays put on screen (it doesn't turn with the globe). A
+// cheap hash gives each column its own building height, so the roofline
+// never repeats on an obvious cycle; one taller building with a thin spire
+// breaks up the skyline near the left edge.
+const SKYLINE_FRAGMENT = /* glsl */ `
+  uniform vec2 uRes;
+  uniform vec3 uColor;
+  uniform float uOpacity;
+  varying vec2 vUv;
+
+  float hash(float n) {
+    return fract(sin(n) * 43758.5453123);
+  }
+
+  void main() {
+    vec2 p = (vUv - 0.5) * uRes;
+    if (p.y < 0.0) discard;
+
+    float unit = uRes.y * 0.07;
+    float idx = floor(p.x / unit);
+    float h = (1.1 + hash(idx * 12.9898) * 3.4) * unit;
+    float aa = max(fwidth(p.y), 0.5);
+    float a = 1.0 - smoothstep(-aa, aa, p.y - h);
+
+    // One tall spire-topped tower near the left edge.
+    float spireX = -uRes.x * 0.42;
+    float spireHalfW = unit * 0.16;
+    float spireH = unit * 8.0;
+    float dSpire = abs(p.x - spireX);
+    float spireMask = step(dSpire, spireHalfW) * (1.0 - smoothstep(-aa, aa, p.y - spireH));
+    a = max(a, spireMask);
+
     gl_FragColor = vec4(uColor, a * uOpacity);
   }
 `
@@ -385,6 +424,21 @@ function CoverGlobe({ onReady }: { onReady: () => void }) {
       }),
     [],
   )
+  const skylineMaterial = useMemo(
+    () =>
+      new THREE.ShaderMaterial({
+        vertexShader: PLAIN_VERTEX,
+        fragmentShader: SKYLINE_FRAGMENT,
+        transparent: true,
+        depthWrite: false,
+        uniforms: {
+          uRes: { value: new THREE.Vector2(1, 1) },
+          uColor: { value: new THREE.Color(SKYLINE_COLOR) },
+          uOpacity: { value: 0 },
+        },
+      }),
+    [],
+  )
   const glowMaterial = useMemo(
     () =>
       new THREE.ShaderMaterial({
@@ -444,6 +498,7 @@ function CoverGlobe({ onReady }: { onReady: () => void }) {
   const covers = useRef<(THREE.Mesh | null)[]>([])
   const shadows = useRef<(THREE.Mesh | null)[]>([])
   const grid = useRef<THREE.Mesh>(null)
+  const skyline = useRef<THREE.Mesh>(null)
   const glow = useRef<THREE.Mesh>(null)
   const floorShadow = useRef<THREE.Mesh>(null)
   const contactShadow = useRef<THREE.Mesh>(null)
@@ -586,6 +641,17 @@ function CoverGlobe({ onReady }: { onReady: () => void }) {
       g.uAngle.value = spin.current
       g.uOpacity.value = GRID_OPACITY * grown
     }
+    // The skyline sits just behind the floor grid and fades in with it, but
+    // (unlike the grid) stays fixed on screen rather than turning with the
+    // globe.
+    if (skyline.current) {
+      skyline.current.visible = grown > 0.001
+      skyline.current.scale.set(width, height, 1)
+      skyline.current.position.set(0, 0, -R - 42)
+      const s = (skyline.current.material as THREE.ShaderMaterial).uniforms
+      s.uRes.value.set(width, height)
+      s.uOpacity.value = SKYLINE_OPACITY * grown
+    }
     if (glow.current) {
       glow.current.scale.set(R * 2.9, R * 2.9, 1)
       // Furthest back, so the floor shadows draw over it.
@@ -615,6 +681,13 @@ function CoverGlobe({ onReady }: { onReady: () => void }) {
   return (
     <>
       <mesh ref={grid} geometry={quadGeometry} material={gridMaterial} frustumCulled={false} visible={false} />
+      <mesh
+        ref={skyline}
+        geometry={quadGeometry}
+        material={skylineMaterial}
+        frustumCulled={false}
+        visible={false}
+      />
       <mesh ref={glow} geometry={quadGeometry} material={glowMaterial} frustumCulled={false} />
       <mesh
         ref={floorShadow}
